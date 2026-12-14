@@ -135,7 +135,7 @@ struct AccountDetailView: View {
         }
         .onChange(of: current.needsLogin) { _, _ in
             // 复活 / 重新登录成功后，自动归档状态要跟着解除。
-            isArchived = ArchivedAccounts.isArchived(current)
+            isArchived = ArchivedAccounts.isArchived(model.current(account))
         }
     }
 
