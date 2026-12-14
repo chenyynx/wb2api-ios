@@ -160,6 +160,9 @@ struct TasksView: View {
         guard let client = session.client() else { return }
         if let overview = try? await client.overview() {
             archivedUIDs = ArchivedAccounts.archivedUIDs(in: overview.accounts)
+            // 归档账号的任务不再展示，顺手清掉它们的勾选，避免底部计数虚高。
+            let visibleIDs = Set(visibleTasks.map(\.id))
+            selected.formIntersection(visibleIDs)
         }
     }
 

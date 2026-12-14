@@ -44,6 +44,13 @@ struct OverviewView: View {
                         UsageTrendCard(usage: model.usage)
                             .staggeredAppear(index: 4)
 
+                        if digest.archived > 0 {
+                            Text("用量趋势为面板全量口径，含归档账号历史")
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                                .padding(.horizontal, Metrics.xs)
+                        }
+
                         BatchActionsRow(running: model.runningBatch, onRun: runBatch)
                             .staggeredAppear(index: 5)
                     } else if let digest = model.digest, digest.archived > 0 {
