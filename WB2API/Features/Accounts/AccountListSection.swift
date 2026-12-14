@@ -4,7 +4,7 @@ import SwiftUI
 ///
 /// 原来用 `List` —— List 会把 `glassEffect` 压平，同一张玻璃卡在概览（ScrollView）
 /// 里是通透的，在账号页却发灰。这里改成和概览一致：ScrollView + LazyVStack。
-/// 行操作（签到/复活/暂停/禁用）保留在长按菜单里。
+/// 行操作（签到/复活/暂停/禁用/归档）保留在长按菜单里。
 struct AccountListSection: View {
     @Environment(\.appTheme) private var theme
 
@@ -14,6 +14,8 @@ struct AccountListSection: View {
     var onOpen: (Account) -> Void
     var onRelogin: (Account) -> Void
     var onCommand: (AccountCommand, Account) -> Void
+    var onToggleArchive: (Account) -> Void = { _ in }
+    var onShowArchived: () -> Void = {}
     var onResetFilter: () -> Void = {}
     /// 已忽略登录提醒的账号集合（父层持有，长按切换后写回 UserDefaults）。
     @State private var ignoredWarnings: Set<String> = IgnoredWarnings.load()
@@ -48,6 +50,10 @@ struct AccountListSection: View {
                     ) {
                         onResetFilter()
                     }
+
+                    if model.filter == .all && model.archivedCount > 0 {
+                        archivedFooter
+                    }
                 } else {
                     updateStamp
 
@@ -56,6 +62,7 @@ struct AccountListSection: View {
                             account: account,
                             isBusy: model.busyUIDs.contains(account.uid),
                             warningIgnored: ignoredWarnings.contains(account.uid),
+                            isArchived: model.isArchived(account),
                             namespace: zoomNamespace,
                             onOpen: { onOpen(account) },
                             onRelogin: { onRelogin(account) }
@@ -63,7 +70,13 @@ struct AccountListSection: View {
                             onCommand(command, account)
                         } onToggleIgnore: {
                             toggleIgnore(account)
+                        } onToggleArchive: {
+                            onToggleArchive(account)
                         }
+                    }
+
+                    if model.filter == .all && model.archivedCount > 0 && !model.isSearching {
+                        archivedFooter
                     }
                 }
             }
@@ -82,6 +95,34 @@ struct AccountListSection: View {
         }
         .background(.background)
         .navigationTitle("账号")
+    }
+
+    /// 「全部」列表底部的归档入口：让归档账号不占主列表，但随时可查。
+    private var archivedFooter: some View {
+        Button(action: onShowArchived) {
+            HStack(spacing: Metrics.s) {
+                Image(systemName: "archivebox")
+                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("已归档 \(model.archivedCount) 个账号")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.primary)
+                    Text("归档账号不参与概览与数据统计")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(Metrics.m)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .glassCard(padding: 0, cornerRadius: Metrics.radiusM)
+        .padding(.top, Metrics.xs)
+        .accessibilityHint("查看已归档账号")
     }
 
     private var updateStamp: some View {

@@ -60,6 +60,9 @@ struct HealthCard: View {
                 items.append(StatusLine(id: 11, icon: "hourglass", text: "最近积分到期 \(expiry)", tint: .secondary))
             }
         }
+        if let archivedLine = digest.archivedLine {
+            items.append(StatusLine(id: 12, icon: "archivebox", text: archivedLine, tint: .secondary))
+        }
         return items
     }
 

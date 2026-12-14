@@ -10,10 +10,12 @@ struct AccountRowView: View {
     var isBusy: Bool = false
     /// 该账号的警告是否已被用户忽略（列表层从 IgnoredWarnings 传入）。
     var warningIgnored: Bool = false
+    /// 已归档账号：状态行前面加「已归档」，并统一降级为灰色。
+    var isArchived: Bool = false
 
-    /// 红色警告是否要压成灰色：需重新登录 且 用户已忽略。
+    /// 红色警告是否要压成灰色：需重新登录 且（用户已忽略 或 已归档）。
     private var suppressWarning: Bool {
-        account.needsLogin && warningIgnored
+        (account.needsLogin && warningIgnored) || isArchived
     }
 
     var body: some View {
@@ -59,20 +61,23 @@ struct AccountRowView: View {
     }
 
     private var statusLine: String {
+        let base: String
         if account.needsLogin {
-            return account.isDisabled ? "需重新登录 · 登录态已失效" : "登录态异常 · 建议重新登录"
+            base = account.isDisabled ? "需重新登录 · 登录态已失效" : "登录态异常 · 建议重新登录"
+        } else if let left = account.coolingLeft {
+            base = "冷却中 · \(left)后恢复"
+        } else {
+            var parts = [AccountStatusStyle.text(for: account), Fmt.ago(account.lastSuccess)]
+            if account.checkinDone == false {
+                parts.append("未签到")
+            }
+            base = parts.joined(separator: " · ")
         }
-        if let left = account.coolingLeft {
-            return "冷却中 · \(left)后恢复"
-        }
-        var parts = [AccountStatusStyle.text(for: account), Fmt.ago(account.lastSuccess)]
-        if account.checkinDone == false {
-            parts.append("未签到")
-        }
-        return parts.joined(separator: " · ")
+        return isArchived ? "已归档 · \(base)" : base
     }
 
     private var accessibilityText: String {
-        "\(account.displayName)，\(AccountStatusStyle.text(for: account))，剩余积分 \(Fmt.credits(account.credits))"
+        let archive = isArchived ? "已归档，" : ""
+        return "\(archive)\(account.displayName)，\(AccountStatusStyle.text(for: account))，剩余积分 \(Fmt.credits(account.credits))"
     }
 }

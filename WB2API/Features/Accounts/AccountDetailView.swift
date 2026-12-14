@@ -12,11 +12,13 @@ struct AccountDetailView: View {
     @State private var model = AccountDetailModel()
     @State private var isLeaving = false
     @State private var isShowingRelogin = false
+    @State private var isArchived: Bool
 
     private let account: Account
 
     init(account: Account) {
         self.account = account
+        _isArchived = State(initialValue: ArchivedAccounts.isArchived(account))
     }
 
     var body: some View {
@@ -30,7 +32,7 @@ struct AccountDetailView: View {
                         .staggeredAppear(index: 0)
                 }
 
-                DetailHeaderCard(account: current)
+                DetailHeaderCard(account: current, isArchived: isArchived)
                     .staggeredAppear(index: current.needsLogin ? 1 : 0)
 
                 if let message = model.error {
@@ -79,7 +81,9 @@ struct AccountDetailView: View {
                 ActionsCard(
                     account: current,
                     busy: model.busy,
+                    isArchived: isArchived,
                     onAction: perform,
+                    onToggleArchive: toggleArchive,
                     onRemove: requestRemove
                 )
                 .staggeredAppear(index: 5)
@@ -128,6 +132,10 @@ struct AccountDetailView: View {
         .task {
             model.remember(account.uid)
             await model.load(using: session.client())
+        }
+        .onChange(of: current.needsLogin) { _, _ in
+            // 复活 / 重新登录成功后，自动归档状态要跟着解除。
+            isArchived = ArchivedAccounts.isArchived(current)
         }
     }
 
@@ -179,6 +187,17 @@ struct AccountDetailView: View {
         Task {
             await model.perform(command, on: model.current(account), using: session.client())
         }
+    }
+
+    private func toggleArchive() {
+        let current = model.current(account)
+        let target = !isArchived
+        ArchivedAccounts.setArchived(target, for: current)
+        isArchived = target
+        model.toast = Toast(
+            kind: .info,
+            text: target ? "已归档 · 不计入概览与数据统计" : "已移出归档"
+        )
     }
 
     private func requestRemove() {

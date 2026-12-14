@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// 任务：队列状态 + 批量操作 + 扫描结果（逐账号/逐任务勾选）+ 作业列表。
@@ -13,6 +14,8 @@ struct TasksView: View {
     @State private var isScanning = false
     @State private var isRunning = false
     @State private var toast: Toast?
+    /// 已归档账号的 uid：扫描结果里不再展示这些账号的任务。
+    @State private var archivedUIDs: Set<String> = []
 
     var body: some View {
         NavigationStack {
@@ -35,7 +38,7 @@ struct TasksView: View {
                             onPause: pauseQueue
                         )
                         ScanResultView(
-                            tasks: scannedTasks,
+                            tasks: visibleTasks,
                             selected: selected,
                             running: runner.states,
                             busyTaskID: busyTaskID,
@@ -62,7 +65,13 @@ struct TasksView: View {
             .safeAreaInset(edge: .bottom) {
                 selectionBar
             }
-            .task { await poll() }
+            .task {
+                await loadArchive()
+                await poll()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .archivedAccountsDidChange)) { _ in
+                Task { await loadArchive() }
+            }
             .toast($toast)
         }
     }
@@ -71,8 +80,14 @@ struct TasksView: View {
         queue.value == nil && queue.error == nil
     }
 
+    /// 归档账号的任务不进入待办列表（它们不会再被调度，跑了也只会失败）。
+    private var visibleTasks: [AccountTask] {
+        guard !archivedUIDs.isEmpty else { return scannedTasks }
+        return scannedTasks.filter { !archivedUIDs.contains($0.uid) }
+    }
+
     private var selectedTasks: [AccountTask] {
-        scannedTasks.filter { selected.contains($0.id) }
+        visibleTasks.filter { selected.contains($0.id) }
     }
 
     // MARK: - 底部选择条
@@ -140,6 +155,14 @@ struct TasksView: View {
         await jobs.load { try await client.taskJobs() }
     }
 
+    /// 归档状态只需在进入页面 / 归档变化时读一次，不跟着 10 秒轮询打接口。
+    private func loadArchive() async {
+        guard let client = session.client() else { return }
+        if let overview = try? await client.overview() {
+            archivedUIDs = ArchivedAccounts.archivedUIDs(in: overview.accounts)
+        }
+    }
+
     /// 队列状态随调度推进变化，页面可见时每 10 秒拉一次；`.task` 在页面消失时自动取消。
     private func poll() async {
         await refreshAll()
@@ -190,11 +213,10 @@ struct TasksView: View {
                 }
                 scannedTasks = AccountTaskParser.fromScan(raw)
                 selected.removeAll()
-                if scannedTasks.isEmpty {
+                if visibleTasks.isEmpty {
                     toast = Toast(kind: .success, text: "扫描完成，暂无待办任务")
                 } else {
-                    let pending = raw.objectValue?["pending_count"]?.intValue ?? scannedTasks.count
-                    toast = Toast(kind: .success, text: "扫描完成：\(pending) 项待办")
+                    toast = Toast(kind: .success, text: "扫描完成：\(visibleTasks.count) 项待办")
                 }
                 withAnimation(.snappy) { /* 列表入场 */ }
             } catch {

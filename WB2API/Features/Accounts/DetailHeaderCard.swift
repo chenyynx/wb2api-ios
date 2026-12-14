@@ -3,6 +3,7 @@ import SwiftUI
 /// 详情头：头像、昵称、状态标签与关键信息。
 struct DetailHeaderCard: View {
     let account: Account
+    var isArchived: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.m) {
@@ -35,6 +36,12 @@ struct DetailHeaderCard: View {
                 DetailRow("UID", systemImage: "number", value: shortUID)
                 DetailRow("最后活跃", systemImage: "clock", value: Fmt.ago(account.lastSuccess))
                 DetailRow("累计成功", systemImage: "checkmark.circle", value: "\(Fmt.compact(account.successCount)) 次")
+            }
+
+            if isArchived {
+                Label("已归档 · 不计入概览与数据统计", systemImage: "archivebox")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
 
             if account.isDisabled {

@@ -22,8 +22,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: org.example.wb2api
         PRODUCT_NAME: WB2API
         GENERATE_INFOPLIST_FILE: YES
-        MARKETING_VERSION: "1.3.0"
-        CURRENT_PROJECT_VERSION: "40"
+        MARKETING_VERSION: "1.4.0"
+        CURRENT_PROJECT_VERSION: "41"
         INFOPLIST_KEY_CFBundleDisplayName: Work
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES

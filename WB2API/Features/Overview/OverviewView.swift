@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// 概览 Tab：健康度、指标、批量操作、账号预览。
@@ -45,6 +46,13 @@ struct OverviewView: View {
 
                         BatchActionsRow(running: model.runningBatch, onRun: runBatch)
                             .staggeredAppear(index: 5)
+                    } else if let digest = model.digest, digest.archived > 0 {
+                        // 全部账号都失效归档时，不要谎报「还没有账号」。
+                        HealthCard(digest: digest)
+                            .staggeredAppear(index: 1)
+
+                        archivedOnlyCard
+                            .staggeredAppear(index: 2)
                     } else if model.isLoading {
                         LoadingSkeleton(rows: 5)
                     } else if model.overview != nil {
@@ -85,7 +93,25 @@ struct OverviewView: View {
                 guard phase == .active else { return }
                 Task { await model.refreshIfStale(after: 5, using: session.client()) }
             }
+            .onReceive(NotificationCenter.default.publisher(for: .archivedAccountsDidChange)) { _ in
+                Task { await model.load(using: session.client()) }
+            }
         }
+    }
+
+    /// 所有账号都被归档时的说明卡（含去账号页的入口提示）。
+    private var archivedOnlyCard: some View {
+        VStack(alignment: .leading, spacing: Metrics.s) {
+            Label("所有账号都已归档", systemImage: "archivebox")
+                .font(.headline)
+
+            Text("登录态失效的账号已移出统计。到「账号」页的「已归档」筛选里重新登录，或移出归档。")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard()
     }
 
     private func reload() {

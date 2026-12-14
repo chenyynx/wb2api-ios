@@ -1,10 +1,12 @@
 import SwiftUI
 
-/// 操作卡：8 个单号操作 + 底部「移除账号」（二次确认挂在按钮上）。
+/// 操作卡：8 个单号操作 + 归档 / 移出归档 + 底部「移除账号」（二次确认挂在按钮上）。
 struct ActionsCard: View {
     let account: Account
     let busy: AccountCommand?
+    var isArchived: Bool = false
     let onAction: (AccountCommand) -> Void
+    var onToggleArchive: () -> Void = {}
     let onRemove: () -> Void
 
     @State private var confirmRemove = false
@@ -46,6 +48,25 @@ struct ActionsCard: View {
                     .accessibilityHint(command.hint)
                 }
             }
+
+            Button {
+                onToggleArchive()
+            } label: {
+                Label(
+                    isArchived ? "移出归档" : "归档账号",
+                    systemImage: isArchived ? "archivebox.fill" : "archivebox"
+                )
+                .font(.subheadline)
+                .frame(maxWidth: .infinity, minHeight: Metrics.minTap)
+            }
+            .buttonStyle(.glass)
+            .controlSize(.large)
+            .disabled(busy != nil)
+            .accessibilityHint(
+                isArchived
+                    ? "恢复该账号的统计口径"
+                    : "归档后不计入概览与数据统计，可随时移出"
+            )
 
             Button(role: .destructive) {
                 confirmRemove = true

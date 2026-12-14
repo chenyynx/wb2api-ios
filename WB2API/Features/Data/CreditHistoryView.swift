@@ -8,9 +8,19 @@ struct CreditHistoryView: View {
     @Environment(SessionStore.self) private var session
     @State private var loader = Loader<CreditHistory>()
     @State private var isSyncing = false
+    /// 已归档账号的流水不参与净变动汇总（与数据页口径一致）。
+    @State private var archivedUIDs: Set<String> = []
+
+    private var allEntries: [CreditEntry] {
+        loader.value?.entries ?? []
+    }
 
     private var entries: [CreditEntry] {
-        loader.value?.entries ?? []
+        guard !archivedUIDs.isEmpty else { return allEntries }
+        return allEntries.filter { entry in
+            guard let uid = entry.uid, !uid.isEmpty else { return true }
+            return !archivedUIDs.contains(uid)
+        }
     }
 
     private var netChange: Int {
@@ -37,7 +47,9 @@ struct CreditHistoryView: View {
                 ContentUnavailableView {
                     Label("暂无积分记录", systemImage: "creditcard")
                 } description: {
-                    Text("下拉刷新会连上游一起同步余额，产生变动后这里就有记录了。")
+                    Text(allEntries.isEmpty
+                        ? "下拉刷新会连上游一起同步余额，产生变动后这里就有记录了。"
+                        : "归档账号之外暂无积分记录。")
                 }
                 .listRowSeparator(.hidden)
             } else {
@@ -54,7 +66,8 @@ struct CreditHistoryView: View {
                         }
                     }
                 } footer: {
-                    Text("净变动 \(netChange >= 0 ? "+" : "") \(Fmt.credits(netChange)) · 最多保留 \(loader.value?.limit ?? 0) 条")
+                    Text("净变动 \(netChange >= 0 ? "+" : "") \(Fmt.credits(netChange)) · 最多保留 \(loader.value?.limit ?? 0) 条"
+                        + (archivedUIDs.isEmpty ? "" : " · 已排除 \(archivedUIDs.count) 个归档账号"))
                 }
             }
         }
@@ -78,6 +91,9 @@ struct CreditHistoryView: View {
     ///   账本落新流水后再读历史。
     private func load(syncUpstream: Bool = false) async {
         guard let client = session.client() else { return }
+        if let overview = try? await client.overview() {
+            archivedUIDs = ArchivedAccounts.archivedUIDs(in: overview.accounts)
+        }
         if syncUpstream, !isSyncing {
             isSyncing = true
             // 同步失败不打断：本地账本仍是可展示的历史；节流避免连续下拉打爆上游

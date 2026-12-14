@@ -8,17 +8,25 @@ struct AccountListRow: View {
     let account: Account
     var isBusy: Bool = false
     var warningIgnored: Bool = false
+    /// 该账号是否已归档（失效账号默认归档，不计入统计）。
+    var isArchived: Bool = false
     var namespace: Namespace.ID
     var onOpen: () -> Void
     var onRelogin: () -> Void = {}
     let onAction: (AccountCommand) -> Void
     var onToggleIgnore: () -> Void = {}
+    var onToggleArchive: () -> Void = {}
 
     var body: some View {
         NavigationLink(value: account) {
-            AccountRowView(account: account, isBusy: isBusy, warningIgnored: warningIgnored)
-                .padding(Metrics.m - Metrics.xs)
-                .glassInteractive(cornerRadius: Metrics.radiusM)
+            AccountRowView(
+                account: account,
+                isBusy: isBusy,
+                warningIgnored: warningIgnored,
+                isArchived: isArchived
+            )
+            .padding(Metrics.m - Metrics.xs)
+            .glassInteractive(cornerRadius: Metrics.radiusM)
         }
         .buttonStyle(.plain)
         .scrollTransition(.interactive, axis: .vertical) { content, phase in
@@ -67,6 +75,15 @@ struct AccountListRow: View {
                         systemImage: warningIgnored ? "bell.badge" : "bell.slash"
                     )
                 }
+            }
+
+            Button {
+                onToggleArchive()
+            } label: {
+                Label(
+                    isArchived ? "移出归档" : "归档",
+                    systemImage: isArchived ? "archivebox.fill" : "archivebox"
+                )
             }
 
             Button(role: .destructive) {

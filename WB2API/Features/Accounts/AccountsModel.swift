@@ -13,41 +13,66 @@ final class AccountsModel {
     private(set) var busyUIDs: Set<String> = []
     /// 覆盖「同步上游余额 + 重拉 overview」整段；按钮转圈用它，别只看 loader.isLoading
     private(set) var isReloading = false
+    /// 当前归档策略与派生出的 uid 集合。
+    private(set) var archive = AccountArchivePolicy()
+    private(set) var archivedUIDs: Set<String> = []
 
     var accounts: [Account] { loader.value?.accounts ?? [] }
     var isLoading: Bool { loader.isLoading }
     var error: String? { loader.error }
     var lastUpdated: Date? { loader.lastUpdated }
 
+    var archivedCount: Int { archivedUIDs.count }
+
     var isSearching: Bool {
         !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// 搜索 + 筛选后的结果，顺序沿用面板返回顺序。
+    /// 搜索时「在用」会连归档账号一起搜——否则失效号像被删掉一样找不到。
     var filtered: [Account] {
         let keyword = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return accounts.filter { account in
-            guard filter.matches(account) else { return false }
-            guard !keyword.isEmpty else { return true }
-            return account.displayName.localizedCaseInsensitiveContains(keyword)
+            let matchesKeyword = keyword.isEmpty
+                || account.displayName.localizedCaseInsensitiveContains(keyword)
                 || account.uid.localizedCaseInsensitiveContains(keyword)
+            guard matchesKeyword else { return false }
+            if filter == .all && !keyword.isEmpty { return true }
+            return filter.matches(account, archived: archivedUIDs)
         }
     }
 
     var emptyTitle: String {
-        filter == .all ? "还没有账号" : "没有符合条件的账号"
+        switch filter {
+        case .archived: return "没有已归档账号"
+        case .all: return accounts.isEmpty ? "还没有账号" : "没有在用账号"
+        default: return "没有符合条件的账号"
+        }
     }
 
-    var emptyIcon: String { "person.2.slash" }
+    var emptyIcon: String {
+        filter == .archived ? "archivebox" : "person.2.slash"
+    }
 
     var emptyMessage: String {
-        filter == .all
-            ? "在网页端登录 WorkBuddy 账号后，下拉刷新即可出现"
-            : "换个筛选条件，或把筛选切回「全部」"
+        switch filter {
+        case .archived:
+            return "登录态失效的账号会自动收进这里；也可以在账号详情里手动归档。"
+        case .all:
+            return accounts.isEmpty
+                ? "在网页端登录 WorkBuddy 账号后，下拉刷新即可出现"
+                : "失效账号都收进归档了，点下方入口查看。"
+        default:
+            return "换个筛选条件，或把筛选切回「在用」"
+        }
     }
 
     func count(for option: AccountFilter) -> Int {
-        accounts.filter(option.matches).count
+        accounts.filter { option.matches($0, archived: archivedUIDs) }.count
+    }
+
+    func isArchived(_ account: Account) -> Bool {
+        archivedUIDs.contains(account.uid)
     }
 
     // MARK: 读取
@@ -74,6 +99,7 @@ final class AccountsModel {
         defer { if syncBalance { isReloading = false } }
         // 主动刷新 / 动作后重读都强制重发，不被进行中的轮询挡掉
         await loader.load(force: syncBalance || force) { try await client.overview() }
+        refreshArchive()
         guard syncBalance else { return }
         if let error = loader.error {
             toast = Toast(kind: .failure, text: error)
@@ -82,7 +108,27 @@ final class AccountsModel {
         }
     }
 
+    /// 与最新账号列表对齐归档标记（自动清理已移除 / 已恢复的账号）。
+    private func refreshArchive() {
+        guard let list = loader.value?.accounts else { return }
+        archive = ArchivedAccounts.sync(with: list)
+        archivedUIDs = archive.archivedUIDs(in: list)
+    }
+
     // MARK: 单号操作
+
+    /// 归档 / 移出归档。归档后不计入概览与数据统计。
+    func toggleArchive(_ account: Account) {
+        let target = !isArchived(account)
+        archive = ArchivedAccounts.setArchived(target, for: account)
+        archivedUIDs = archive.archivedUIDs(in: accounts)
+        toast = Toast(
+            kind: .info,
+            text: target
+                ? "\(account.displayName) 已归档，不计入统计"
+                : "\(account.displayName) 已移出归档"
+        )
+    }
 
     func perform(_ command: AccountCommand, on account: Account, using client: APIClient?) async {
         guard let client else {

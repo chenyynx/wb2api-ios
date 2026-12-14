@@ -44,7 +44,8 @@ struct OverviewHeaderView: View {
         guard let digest else {
             return isRefreshing ? "正在读取账号池…" : "账号池状态一览"
         }
-        return "\(digest.total) 个账号 · \(digest.healthy) 个可用"
+        let base = "\(digest.total) 个账号 · \(digest.healthy) 个可用"
+        return digest.archived > 0 ? "\(base) · \(digest.archived) 个已归档" : base
     }
 
     private var syncText: String? {

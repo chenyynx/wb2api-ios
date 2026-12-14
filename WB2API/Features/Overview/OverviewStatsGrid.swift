@@ -16,7 +16,7 @@ struct OverviewStatsGrid: View {
             StatTile(
                 title: "剩余积分",
                 value: Fmt.credits(digest.totalCredits),
-                caption: "全部账号合计",
+                caption: digest.archived > 0 ? "在用账号 · 不含归档" : "全部账号合计",
                 tint: theme.primary
             )
             StatTile(

@@ -10,6 +10,8 @@ struct OverviewDigest: Equatable, Sendable {
     let healthy: Int
     let cooling: Int
     let disabled: Int
+    /// 已归档账号数（登录态失效默认归档，不计入 total/healthy/积分/成功率）。
+    let archived: Int
     let totalCredits: Int
     let requests: Int
     /// 缓存命中率（来自 usage.totals）
@@ -29,12 +31,14 @@ struct OverviewDigest: Equatable, Sendable {
     let ignoredNeedsLoginCount: Int
 
     init(overview: OverviewResponse, usage: UsageSnapshot? = nil) {
-        let accounts = overview.accounts
-        total = overview.total
-        healthy = overview.healthy ?? accounts.filter(\.isHealthy).count
-        cooling = overview.cooling ?? accounts.filter(\.isCooling).count
-        disabled = overview.disabled ?? accounts.filter(\.isDisabled).count
-        totalCredits = overview.totalCredits
+        let policy = ArchivedAccounts.load()
+        let accounts = overview.accounts.filter { !policy.isArchived($0) }
+        archived = overview.accounts.count - accounts.count
+        total = accounts.count
+        healthy = accounts.filter(\.isHealthy).count
+        cooling = accounts.filter(\.isCooling).count
+        disabled = accounts.filter(\.isDisabled).count
+        totalCredits = accounts.compactMap(\.credits).reduce(0, +)
         requests = accounts.compactMap { $0.tokenUsage?.requestCount }.reduce(0, +)
         cacheHitRate = usage?.totals?.cacheHitRate
         avgLatencyMs = usage?.totals?.avgLatencyMs
@@ -60,10 +64,15 @@ struct OverviewDigest: Equatable, Sendable {
 
     /// 一句人话状态。
     var headline: String {
-        guard total > 0 else { return "等待账号接入" }
+        guard total > 0 else { return archived > 0 ? "账号都已归档" : "等待账号接入" }
         if healthy == total { return "池子状态良好" }
         if healthyRatio >= 0.6 { return "部分账号需要关注" }
         return "池子压力较大"
+    }
+
+    /// 归档账号的一句话说明（只统计在用账号）。
+    var archivedLine: String? {
+        archived > 0 ? "\(archived) 个账号已归档 · 不计入统计" : nil
     }
 
     var coolingLine: String {

@@ -20,6 +20,8 @@ struct AccountsView: View {
                 onOpen: { path.append($0) },
                 onRelogin: { reloginAccount = $0 },
                 onCommand: { perform($0, on: $1) },
+                onToggleArchive: { model.toggleArchive($0) },
+                onShowArchived: { model.filter = .archived },
                 onResetFilter: { model.filter = .all }
             )
             .searchable(

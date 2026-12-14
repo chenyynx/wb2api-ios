@@ -7,9 +7,19 @@ struct BalanceHistoryView: View {
     @Environment(SessionStore.self) private var session
     @State private var loader = Loader<BalanceHistory>()
     @State private var days = 7
+    /// 已归档账号不参与余额汇总（与数据页口径一致）。
+    @State private var archivedUIDs: Set<String> = []
+
+    private var allSeries: [BalanceSeries] {
+        loader.value?.series ?? []
+    }
 
     private var seriesList: [BalanceSeries] {
-        loader.value?.series ?? []
+        guard !archivedUIDs.isEmpty else { return allSeries }
+        return allSeries.filter { series in
+            guard let uid = series.uid, !uid.isEmpty else { return true }
+            return !archivedUIDs.contains(uid)
+        }
     }
 
     private var totalCurrent: Int {
@@ -46,7 +56,7 @@ struct BalanceHistoryView: View {
                 ContentUnavailableView {
                     Label("暂无余额数据", systemImage: "chart.xyaxis.line")
                 } description: {
-                    Text("面板还没有生成余额快照。")
+                    Text(allSeries.isEmpty ? "面板还没有生成余额快照。" : "归档账号之外没有余额数据。")
                 }
                 .listRowSeparator(.hidden)
             } else {
@@ -61,6 +71,10 @@ struct BalanceHistoryView: View {
                     LabeledContent("区间", value: "\(days) 天")
                 } header: {
                     Text("概览")
+                } footer: {
+                    if !archivedUIDs.isEmpty {
+                        Text("已排除 \(archivedUIDs.count) 个归档账号")
+                    }
                 }
 
                 Section {
@@ -133,6 +147,9 @@ struct BalanceHistoryView: View {
 
     private func load() async {
         guard let client = session.client() else { return }
+        if let overview = try? await client.overview() {
+            archivedUIDs = ArchivedAccounts.archivedUIDs(in: overview.accounts)
+        }
         await loader.load { try await client.balanceHistory(days: days) }
     }
 
